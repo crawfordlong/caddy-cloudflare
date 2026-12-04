@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run hourly by .github/workflows/build.yml (and by hand if wanted).
 # 1. Move nixpkgs to the newest nixos-unstable and the plugin to its newest tag.
-# 2. If the Caddy derivation did not change, stop (nothing to build or commit).
+# 2. If the Caddy derivation did not change, make sure it is built (so it is
+#    in the cache) and stop without committing.
 # 3. Build; if the fixed hash is stale, take the correct one from the error and
 #    build again. The workflow pushes what was built to Cachix and commits.
 set -euo pipefail
@@ -17,6 +18,9 @@ drv=$(nix eval --raw .#caddy.drvPath)
 if [ "$drv" = "$(cat built-drv 2>/dev/null || true)" ]; then
   echo "unchanged: $drv"
   git checkout -- flake.lock pin.json
+  # Still realise it: a no-op download when the cache has it, and a build
+  # (which the workflow then pushes) when it does not, e.g. a new cache.
+  nix build --no-link .#caddy
   exit 0
 fi
 
