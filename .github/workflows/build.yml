@@ -1,0 +1,38 @@
+name: build
+
+# Hourly: rebuild Caddy-with-Cloudflare only if nixpkgs or the plugin changed
+# it, push to Cachix, then commit the new lock and hash.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v16
+        with:
+          name: ${{ vars.CACHIX_CACHE }}
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Update and build
+        run: ./update.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Commit
+        run: |
+          git config user.name "caddy-cloudflare build"
+          git config user.email "actions@users.noreply.github.com"
+          git add flake.lock pin.json built-drv
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Caddy $(jq -r '.plugins[0]' pin.json), nixpkgs $(jq -r '.nodes.nixpkgs.locked.rev[0:7]' flake.lock)"
+          git push
